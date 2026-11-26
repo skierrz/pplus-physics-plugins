@@ -1,0 +1,25 @@
+/* Linker configuration for P+ Physics Syringe (.rel) plugins */
+
+SECTIONS
+{
+    GROUP :
+    {
+        .init   :{}
+        .text   :{}
+        .ctors  :{}
+        .dtors  :{}
+        .rodata :{}
+        .data   :{}
+        .bss    :{}
+    }
+}
+
+FORCEACTIVE
+{
+    _prolog
+    _epilog
+    _unresolved
+    _ctors
+    _dtors
+    __destroy_global_chain
+}

@@ -1,0 +1,16 @@
+# Build outputs and compiled game binaries
+/out/
+/releases/
+*.o
+*.elf
+*.rel
+*.map
+*.gct
+*.GCT
+*.zip
+*.7z
+
+# Python
+__pycache__/
+*.pyc
+*.pyo

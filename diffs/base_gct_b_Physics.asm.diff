@@ -1,0 +1,449 @@
+--- a/Source/Project+/Physics.asm
++++ b/Source/Project+/Physics.asm
+@@ -327,28 +327,6 @@
+ #########################################
+ Ledge Release Applies Gravity [DukeItOut]
+ #########################################
+-HOOK @ $80867AE4
+-{
+-	# uses cr1 instead of cr0 due to comparison before hook!
+-	lwz r3, 0x7C(r29)
+-	lhz r5, 0x06(r3)	# Previous action
+-	cmpwi cr1, r5, 0x75	# was it hanging from a ledge?
+-	bne+ cr1, normal
+-	lhz r5, 0x3A(r3)	# Current action
+-	cmpwi cr1, r5, 0x49		# is it tumbling from holding ledge?
+-	beq- cr1, addGravity
+-	cmpwi cr1, r5, 0xE		# is it falling?
+-	bne+ cr1, normal
+-addGravity:
+-	lfs f0, 0x10(r31)	# Gravity to apply
+-	lwz r3, 0x18(r29)	# \
+-	lfs f2, 0x10(r3)	# | Apply gravity to Y position!
+-	fadds f2, f2, f0	# |
+-	stfs f2, 0x10(r3)	# /
+-normal:
+-	stfs f0, 0xC(r31)	# Set Y speed. Original operaton
+-}
+-
+ HOOK @ $80867F5C
+ {
+ 	lwz r3, 0x7C(r30)
+@@ -388,260 +366,6 @@
+ 	lwz r6, 0x28(r5)	# / 10
+ 	addi r6, r6, 1		# Increment every frame!
+ 	stw r6, 0x28(r5)	#
+-}
+-
+-HOOK @ $80868034		# Workaround for Brawl not expecting gravity to apply frame 1
+-{
+-	lwz r4, 0x7C(r30)
+-	lhz r3, 0x3A(r4)	# Current Action
+-	lhz r4, 0x06(r4)	# Previous Action
+-	cmpwi r3, 0xE;  bne+ normal	# Falling    \ We're only modifying the frame of ledge release!
+-	cmpwi r4, 0x75; bne+ normal # Ledge Hold /
+-	
+-	lwz r3, 0x70(r30)	# \
+-	lwz r3, 0x24(r3)	# | RA
+-	lwz r3, 0x0C(r3)	# | Basic
+-	lwz r3, 0x28(r3)	# / 10
+-	cmpwi r3, 1			# 
+-	blt- %END%			# We already applied gravity on the first frame
+-						# of falling from holding a ledge elsewhere!
+-normal:
+-	fadds f0, f0, f30 	# Apply gravity! Original operation
+-}
+-
+-####################################################################
+-Air Dodges Calculate One Frame Earlier [DukeItOut, Fudgepop01, Eon]
+-####################################################################
+-#
+-# Ported from physics.rel to somewhere more consistent but harder
+-# to write as C++. Is dependent on Eon's air dodge codes to know
+-# about movement speed from a directional air dodge.
+-#
+-# Now is capable of landing even when not performed perfectly and
+-# no longer has characters clip into the ground for one frame.
+-#
+-# In addition, air dodges now move on the first frame.
+-#
+-# V2: Made the aerial item grab box fake interpolation to counter
+-#	that this code change reduces the range
+-# V2.1: Different initial frame raytrace math tested for consistency
+-# V2.2: Altered based on airtime to better improve feel
+-# V2.3: Uses ledge intangibiliity counter instead of airborne frames
+-# V2.4: Disabled Alloys doing this due to related crash
+-# V2.5: Altered feel again to not be dependent on either.
+-# V2.6: Further stability adjustments.
+-# V2.7: Addressed oversight that could prevent landing being detected.
+-######################################################################
+-op b 0x70 @ $80884F68	# \
+-op b 0x64 @ $80884F74	# |
+-op b 0x40 @ $80884F98	# |
+-HOOK @ $80884FD8		# / Air Dodges
+-{
+-	lwz r5, 0x8(r30)
+-	lwz r5, 0x110(r5)	# Character ID
+-	cmpwi r5, 0x32; blt+ RealChar
+-	cmpwi r5, 0x35; bgt+ RealChar
+-Alloy:
+-	ba 0x885024	# Finish behavior
+-RealChar:
+-	#### Rayscan to fix glitch where the below will clip through stage corners. Very annoying!
+-	stwu r1, -0x80(r1)
+-	
+-	lwz r5, 0x88(r30)	# speed
+-	lwz r4, 0x4C(r5)
+-	psq_l f1, 0x8(r4), 0, 0	# XY speed of air dodge
+-	psq_st f1, 0x8(r1), 0, 0
+-
+-	lfs f0, 0x10(r13)	# 0.0
+-	stfs f0, 0x8(r1)	# 0 X Speed for Ray Scan
+-	lfs f1, 0x8(r4)		# X Speed
+-	lfs f2, 0xC(r4)		# Y Speed
+-	stfs f2, 0xC(r1) 	# Y Speed still normally used!	
+-	
+-	lwz r3, 0x1C(r30)
+-	lwz r3, 0x28(r3)
+-	lwz r3, 0x10(r3)
+-	lwz r4, 0x60(r3)	# Current Diamond
+-	lfs f4, 0x14(r4)	#	Diamond Bottom X
+-	fadds f4, f1, f4	
+-	stfs f4, 0x20(r1)	# Test 3
+-	lfs f4, 0x18(r4)	#	Diamond Bottom Y
+-	stfs f4, 0x24(r1)	# Test 3
+-	lwz r3, 0x5C(r3)	# Prev Diamond
+-	lfs f3, 0x14(r3)	# 	Diamond Bottom X
+-	stfs f3, 0x18(r1)	# Test 2
+-	fadds f3, f1, f3
+-	stfs f3, 0x10(r1)	# Test 1
+-	lfs f3, 0x18(r3) 	#	Diamond Bottom Y
+-	stfs f3, 0x1C(r1)  	# Test 2
+-	stfs f3, 0x14(r1)	# Test 1
+-
+-	## Test True Collision	##
+-	addi r3, r1, 0x10	# Test 1
+-	addi r4, r1, 0x8	# X = 0, Y Speed for rayscan
+-	addi r5, r1, 0x30	# Collision Intersection Point (if any)
+-	addi r6, r1, 0x3C	# Collision Normal Vector
+-	li r7, 1			# 1 = Check Soft Platforms
+-	li r8, 0
+-	li r9, 0
+-	li r10, 1			# 1 = Test for Platforms at all
+-	bla 0x9326d8		# Test for Collision!
+-	cmpwi r3, 0
+-	bne- contactFound
+-	addi r3, r1, 0x18	# Test 2
+-	addi r4, r1, 0x8	# XY speed
+-	addi r5, r1, 0x30	# Collision Intersection Point (if any)
+-	addi r6, r1, 0x3C	# Collision Normal Vector
+-	li r7, 1			# 1 = Check Soft Platforms
+-	li r8, 0
+-	li r9, 0
+-	li r10, 1			# 1 = Test for Platforms at all
+-	bla 0x9326d8		# Test for Collision!
+-	cmpwi r3, 0
+-	bne- contactFound
+-	addi r3, r1, 0x20	# Test 3
+-	addi r4, r1, 0x8	# XY speed
+-	addi r5, r1, 0x30	# Collision Intersection Point (if any)
+-	addi r6, r1, 0x3C	# Collision Normal Vector
+-	li r7, 1			# 1 = Check Soft Platforms
+-	li r8, 0
+-	li r9, 0
+-	li r10, 1			# 1 = Test for Platforms at all
+-	bla 0x9326d8		# Test for Collision!
+-	cmpwi r3, 0
+-	beq+ noContact	
+-contactFound:
+-	lwz r3, 0x18(r30)	# Position info
+-	psq_l f1, 0x30(r1), 0, 0	# Collision Point
+-	psq_st f1, 0x0C(r3), 0, 0	# XY
+-	lwz r3, 0x70(r30)
+-	lwz r3, 0x20(r3)
+-	lwz r3, 0x0C(r3)
+-	lwz r3, 0x2D0(r3)
+-	li r4, 0			# Clear frames airborne!
+-	stw r4, 0x10(r3)	# Frames airborne (I am forcing the collision diamond to match the position)
+-	stw r4, 0x14(r3)	# Frames grounded
+-
+-	lwz r3, 0x1C(r30)
+-	lwz r3, 0x28(r3)
+-	lwz r3, 0x10(r3)
+-	bla 0x134CA0		# collision test (see 80112BE4)
+-	addi r1, r1, 0x80
+-	lwz r5, 0x88(r30)	# speed
+-	lfs f2, 0x10(r13)	# 0.0
+-	b setPosition
+-noContact:
+-	addi r1, r1, 0x80
+-	####
+-	lwz r5, 0x88(r30)	# speed
+-	lwz r4, 0x4C(r5)
+-	psq_l f2, 0x08(r4), 0, 0	# XY speed of air dodge
+-	lwz r3, 0x18(r30)
+-	psq_l f1, 0x18(r3), 0, 0	# Prev XY position
+-	ps_add f1, f1, f2
+-	psq_st f1, 0x0C(r3), 0, 0
+-setPosition:
+-	lfs f1, 0x10(r13)	# 0.0
+-	lwz r4, 0x58(r5)
+-	psq_st f1, 0x08(r4), 0, 0	# Clear normal speed!
+-	
+-	
+-	### Part for item logic ###
+-	# Premise: to fake interpolation, expand by air dodge speed and move forward by half, but only do these for negative relative speeds!
+-	
+-	lwz r4, 0x18(r30)			# \ Character direction in paired single 0, 1.0 in single 1
+-	psq_l f1, 0x40(r4), 1, 0	# /
+-	ps_mul f1, f1, f2	# Relative XY speed
+-	lfs f3, 0x10(r13)	# 0.0
+-	ps_sel f4, f1, f3, f1	# if X or Y is negative, use that relative XY speed, otherwise use 0 to not change it!
+-							# Logic: if relatively not negative, be 0.0, if relatively negative, use the non-relative speed
+-							# In one operation, I am capping the minimum size the box can be modified into by the below!
+-
+-	lwz r3, 8(r30)		# \
+-	lwz r3, 0x60(r3)	# | Area logic
+-	lwz r3, 0x9C(r3)	# |
+-	lwz r3, 0x30(r3)	# /
+-	li r4, 7			# 6 = Grounded, 7 = Aerial
+-	lwz r12, 0(r3)
+-	lwz r12, 0xC(r12)
+-	mtctr r12
+-	bctrl				# get area	
+-
+-	lfs f3, 0x14(r13)	# 0.5
+-	ps_mul f1, f4, f3	# We want the X offset to be moved by half of the speed to fake interpolation!
+-	
+-	psq_l f0, 0xC(r3), 0, 0	# X&Y offsets of item grab box
+-	ps_sub f0, f0, f1	# Subtract half of the backwards speed
+-	psq_st f0, 0xC(r3), 0, 0
+-	
+-	psq_l f0, 0x14(r3), 0, 0 # W&H of item grab box
+-	ps_sub f0, f0, f4	# Subtract the backwards speed
+-	psq_st f0, 0x14(r3), 0, 0	
+-	###
+-noItemInterpolation:
+-	mr r3, r30
+-	li r4, 3
+-	bla 0x132BA0	# Custom function to update collisions! See top of file!
+-
+-	mr r4, r30				# \
+-	mr r3, r31				# |
+-	lwz r0, 0x14(r1)		# |
+-	lwz r31, 0x0C(r1)		# | Restore register info
+-	lwz r30, 0x08(r1)		# |
+-	mtlr r0					# |
+-	addi r1, r1, 0x10		# /
+-	lis r12, 0x8088
+-	ori r12, r12, 0x503C
+-	mtctr r12
+-	bctr				# Force air dodge execStatus to calculate next air dodge frame.
+-}
+-
+-HOOK @ $80885040 # Reset air item grab box to normal when leaving the air dodge state.
+-{
+-	stwu r1, -0x20(r1)
+-	mflr r0
+-	stw r0, 0x24(r1)
+-	stw r31, 0x8(r1)
+-	stw r30, 0xC(r1)
+-	stw r29, 0x10(r1)
+-	
+-	lwz r31, 8(r4)
+-	lwz r3, 0x110(r31)	# Character ID
+-	cmpwi r3, 0x32; blt+ normalFighter  # Alloys can't tolerate item search changes, they have less detection boxes than normal fighters!
+-	cmpwi r3, 0x35; ble- finish			#
+-normalFighter:	
+-	lwz r30, 0x60(r31)
+-	lwz r30, 0x9C(r30)
+-	
+-	lwz r3, 0x60(r31)
+-	lwz r3, 0x7C(r3)
+-	lhz r3, 0x6(r3)		# Previous action
+-	cmpwi r3, 0x21		# Was it an air dodge we're leaving?
+-	bne+ finish			# Then do nothing if it wasn't!	
+-	
+-	lwz r3, 0x30(r30)	# info for areas
+-	li r4, 7			# 6 = Grounded, 7 = Aerial
+-	lwz r12, 0(r3)
+-	lwz r12, 0xC(r12)
+-	mtctr r12
+-	bctrl				# get area
+-	mr r31, r3			# We'll need this again!
+-	lwz r29, 0x4(r31)				# \
+-	lbz r29, 0x1C(r29)				# / (See 807B1FE4). Relates to enabled statuses
+-	rlwinm. r29, r29, 25, 31, 31	# If 0x80 was set, make r29 1 for enabled!
+-	lwz r4, 0x48(r30)
+-	bla 0x7B1694		# reset area	
+-	mr r3, r31
+-	mr r4, r29			# The enabled status
+-	bla 0x7B1FE4		# Enable/Disable
+-finish:	
+-	lwz r29, 0x10(r1)
+-	lwz r30, 0xC(r1)
+-	lwz r31, 0x8(r1)
+-	lwz r0, 0x24(r1)
+-	mtlr r0
+-	addi r1, r1, 0x20
+-	blr
+ }
+ 
+ ###################################
+@@ -699,95 +423,6 @@
+ 	li r3, 1			# Original operaton
+ }
+ 
+-#############################################
+-Jumps Calculate One Frame Earlier [DukeItOut]
+-#############################################
+-#
+-# Fakes out the physics delay by calculating
+-# gravity, jump speed and position in advance
+-#
+-# Also makes jumping out of water easier
+-# by increasing jump height in that context
+-#
+-# V1.1: No longer affects footstools
+-#############################################
+-HOOK @ $8086BD34	# Grounded or Swimming
+-{
+-    lwz r29, 0xD0(r30)   # \ Retrieve the gravity for the character
+-    lfs f31, 0x70(r29)   # /
+-	
+-	lwz r29, 0x7C(r30)	 # \ Get previous action
+-	lhz r29, 0x06(r29)	 # /
+-	cmpwi r29, 0x6D		 # Check if footstooling
+-	beq- normal			 # Avoid messing with footstool heights!
+-	
+-	lfs f0, 0x24(r1)	 # Desired movement Y speed. Some branches don't have this set.
+-
+-	cmpwi r29, 0xBA		 # Check if we are trying to leap out of water
+-
+-    lwz r29, 0x18(r30)   # \
+-    lfs f1, 0x1C(r29)    # | Simulate one frame of vertical movement
+-    fadds f1, f0, f1     # |
+-	bne+ notSwimming	 # |
+-	fadds f1, f0, f1	 # | We want to make it easier to get out of the water, so let's boost it a bit!
+-notSwimming:			 # |
+-	fsubs f1, f1, f31	 # |
+-    stfs f1, 0x10(r29)   # / 
+-    fsubs f1, f0, f31    # \ Jump/Hop "Velocity" now calculates as if it is the second frame, because . . . .
+-    stfs f1, 0x24(r1) 	# /
+-	
+-	mr r3, r30
+-	li r4, 2
+-	bla 0x132BA0		# Update model and collisions!
+-normal:
+-    lis r29, 0x80AE     # Original operation
+-}
+-
+-HOOK @ $8086BE60	# Mid-Air Jump
+-{
+-    lwz r31, 0xD0(r30)   # \ Retrieve the gravity for the character
+-    lfs f31, 0x70(r31)   # / 
+-
+-	lwz r31, 0x18(r30)   # \
+-    lfs f0, 0x1C(r31)    # | Simulate one frame of vertical movement
+-    fadds f0, f0, f1     # |
+-	fsubs f0, f0, f31	 # |
+-    stfs f0, 0x10(r31)   # /
+-
+-    fsubs f1, f1, f31    # Jump/Hop "Velocity" now calculates as if it is the second frame
+-	stfs f1, 0x1C(r1)	 # Where f1 will be stored in a little while anyway
+-	
+-	mr r3, r30
+-	li r4, 2
+-	bla 0x132BA0		 # Update model and collisions!
+-	
+-	lfs f1, 0x1C(r1)	 # Restore
+-    lis r31, 0x80AE      # Original operation
+-}
+-
+-HOOK @ $8086C28C	# Multi-Jump
+-{
+-    lwz r5, 0xD0(r31)   # \ Retrieve the gravity for the character
+-    lfs f31, 0x70(r5)   # / 
+-	
+-	lwz r5, 0x18(r31)   # \
+-    lfs f2, 0x1C(r5)    # | Simulate one frame of vertical movement
+-    fadds f2, f2, f1    # |
+-	fsubs f2, f2, f31	# |
+-    stfs f2, 0x10(r5)   # /
+-	
+-	fsubs f1, f1, f31	 # Jump/Hop "Velocity" now calculates as if it is the second frame
+-	li r3, 1			 # Original operation
+-}
+-
+-HOOK @ $8086C2E8	# For unknown reasons, multi-jumps don't move the first frame
+-{					# This is an attempt to rectify that visually.
+-	mr r3, r31
+-	li r4, 2
+-	bla 0x132BA0	# Update model and collisions!
+-	psq_l f31, 0x58(r1), 0, 0	# Original operation
+-}
+-
+ ####################################
+ Shield Forward Angle Fix [DukeItOut]
+ ####################################
+@@ -844,60 +479,6 @@
+     addi r1, r1, 0x20
+ }
+ 
+-#########################################
+-Instant Fastfalls [Fudgepop01, DukeItOut]
+-#########################################
+-HOOK @ $8083A328
+-{
+-	lis r4, 0x2200		# \ RA-Bit 2
+-	ori r4, r4, 2		# /	
+-	lwz r3, 0xD8(r28)
+-	lwz r3, 0x64(r3)
+-	lwz r12, 0(r3)
+-	lwz r12, 0x4C(r12)	# Get Bit
+-	mtctr r12
+-	bctrl				# Check for if RA-Bit 2 is set. This is the fastfall flag!
+-	cmplwi r3, 1
+-	bne+ noFastfall
+-
+-	lwz r5, 0xD8(r28)
+-	lwz r6, 0x70(r5)	#
+-	lhz r4, 0x3A(r6)	# Current action. Some "falling" actions still go through this when not expected to!
+-	cmpwi r4, 0x75; beq- noFastfall	# Grabbing a ledge
+-	
+-	mr r4, r28
+-	lwz r3, 0x7C(r5)	# Speed
+-	lwz r25, 0x58(r3)	# Gravity
+-	mr r3, r25
+-	lfs f31, 0x0C(r25)	# Y speed of gravity
+-	lwz r12, 0(r3)
+-	lwz r12, 0x0C(r12)
+-	mtctr r12
+-	bctrl				# Update the gravity if so!
+-	lfs f1, 0x0C(r25)	# Y speed of gravity
+-	fcmpu cr0, f1, f31
+-	beq+ noFastfall		# Only fix the position if this is the first fastfall frame!
+-
+-	lwz r4, 0x18(r28)
+-	psq_l f2, 0x18(r4), 0, 0		# Prev XY
+-	psq_l f1, 0x08(r25), 0, 0		# Gravitational speed used as an offset
+-	ps_add f3, f2, f1
+-	psq_st f3, 0x0C(r4), 0, 0		# Replace Current XY
+-
+-	mr r3, r28
+-	li r4, 3
+-	bla 0x132BA0			# Update model, collisions and state!
+-	lwz r3, 0x08(r28)
+-	lis r12, 0x8070			# \ Fix position 
+-	ori r12, r12, 0xFF50	# /	(done this way to avoid recursion)
+-	mtctr r12
+-	bctrl				# This is needed to change the animation this late into the frame.
+-noFastfall:
+-	lis r3, 0x80B8		# Original operation
+-	li r0, 5			# Restore value!?
+-}
+-op psq_st f0, 0x8(r3), 0, 0 @ $80867EF0 # Initialize both X and Y for gravity on spawn!
+-
+ ################################################################
+ Aerial/Onstage State 8 uses Momentum to Decide [DukeItOut]
+ ################################################################
