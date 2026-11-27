@@ -2,7 +2,7 @@
 """Build Project+ 3.2.1 Physics Syringe (.rel) plugins using MWCC 4.2 + elf2rel.
 
 Usage:
-    python scripts/build_plugins.py [smoke|tier1|tier2|tier3|all] \
+    python scripts/build_plugins.py [itemgrab|waveland|standalone|smoke|tier1|tier2|tier3|all] \
         --mwcc-dir <path/to/MWCC4_2> \
         --elf2rel <path/to/elf2rel.exe> \
         --brawl-headers <path/to/BrawlHeaders>
@@ -40,6 +40,18 @@ COMMON_CFLAGS = [
 ]
 
 TARGETS = {
+    "itemgrab": {
+        "name": "PPlusItemGrabFix",
+        "rel_id": 0x5021,
+        "defines": [],
+        "sources": ["standalone/item_grab_fix.cpp"],
+    },
+    "waveland": {
+        "name": "PPlusWavelandFix",
+        "rel_id": 0x5022,
+        "defines": [],
+        "sources": ["standalone/waveland_fix.cpp"],
+    },
     "smoke": {
         "name": "PPlusPhysicsSmoke",
         "rel_id": 0x5010,
@@ -140,7 +152,12 @@ def build_target(key, mwcc, mwld, elf2rel, bh):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("target", nargs="?", default="all", choices=["smoke", "tier1", "tier2", "tier3", "all"])
+    p.add_argument(
+        "target",
+        nargs="?",
+        default="all",
+        choices=["itemgrab", "waveland", "standalone", "smoke", "tier1", "tier2", "tier3", "all"],
+    )
     p.add_argument("--mwcc-dir", default=os.environ.get("MWCC_DIR", ""))
     p.add_argument("--elf2rel", default=os.environ.get("ELF2REL", ""))
     p.add_argument("--brawl-headers", default=os.environ.get("BRAWL_HEADERS", ""))
@@ -155,7 +172,13 @@ def main():
         if not os.path.isfile(req):
             raise SystemExit(f"Missing required toolchain file: {req}")
 
-    keys = ["tier1", "tier2", "tier3"] if args.target == "all" else [args.target]
+    if args.target == "all":
+        keys = ["itemgrab", "waveland", "tier1", "tier2", "tier3"]
+    elif args.target == "standalone":
+        keys = ["itemgrab", "waveland"]
+    else:
+        keys = [args.target]
+
     for k in keys:
         build_target(k, mwcc, mwld, args.elf2rel, args.brawl_headers)
 
