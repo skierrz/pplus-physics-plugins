@@ -2,18 +2,18 @@
 
 Standalone Syringe v0.6.0 C++ `.rel` physics plugins for unmodified **Stock Project+ 3.2.1** (`RSBE01`). Both plugins drop into `/Project+/pf/PLUGINS/` with **zero GCT edits** (`RSBE01.GCT` and `NETPLAY.GCT` stay untouched), **zero ECB changes**, and **zero ledgedash regressions**.
 
-## Included Plugins (`v1.2.0`)
+## Included Plugins (`v1.2.1`)
 
 Each plugin is independent and uses disjoint hook addresses. Install either file alone or both together.
 
 | Plugin | Size | What It Fixes |
 |---|---:|---|
-| **`PPlusWavelandFix.rel`** | 3,744 B | **Last-frame wavelands** (descending air-dodges on the last airborne frame no longer force normal landing), **Legacy `2.79` waveland speed** (without buffing mid-air air-dodge travel), and **same-frame landing double jumps / multi-jumps** (Jump or Tap-Jump on the exact landing frame executes your jump instead of landing lag). |
-| **`PPlusItemGrabFix.rel`** | 2,240 B | **Pre-3.2 air-dodge item grabs** across all directions (rising and descending, forward/upward/backward/downward) while keeping clean post-displacement pickups, zero same-frame drops, and an exact 5-frame catch window. |
+| **`PPlusWavelandFix.rel`** | 3,744 B | **Last-frame wavelands** (descending air-dodges on the last airborne frame no longer force normal landing), **Legacy `2.79` waveland speed** (without buffing mid-air air-dodge travel), and **same-frame landing double jumps / multi-jumps** (Jump or Tap-Jump on the exact landing frame executes your jump instead of landing lag). Unchanged from `v1.2.0`. |
+| **`PPlusItemGrabFix.rel`** | 1,656 B | **Pre-3.2 air-dodge item grabs** across all directions (rising and descending, forward/upward/backward/downward) while keeping clean post-displacement pickups, zero same-frame drops, an exact 5-frame catch window, and zero ECB/ledgedash side effects. |
 
 > **Peach Float & Mewtwo Hover on `Down + Jump`:** Regular Jump, Tap-Jump, landing-frame DJC aerials, and ground-level Float/Hover out of JumpSquat all work cleanly. Pressing **`Down + Jump` while falling on the exact landing frame** intentionally lands in normal `Landing`, preserving Legacy Project+ 3.1.5 and Stock 3.2.1 behavior (verified live in Dolphin against verbatim 3.1.5 `Physics.asm`). No other fighter overrides `Down + Jump` with a Float/Hover state ahead of `JumpAerial` or `Fly`, so both neutral Jump and `Down + Jump` work on the landing frame across the rest of the roster (verified in Dolphin on Ness, Lucas, Yoshi, all 6 multi-jumpers, Ganondorf, Knuckles, and R.O.B.).
 
-## Download & Install (`v1.2.0`)
+## Download & Install (`v1.2.1`)
 
 Download a bundle from the [Latest Release](https://github.com/skierrz/pplus-physics-plugins/releases/latest) (single parent `.zip` with plain folders inside, no nested zips, no Brawl ISO included). Choose the bundle you want (**Waveland + Landing DJ + Item Grab**, **Waveland + Landing DJ Only**, or **Item Grab Only**) in one of three formats:
 
@@ -34,7 +34,7 @@ Download a bundle from the [Latest Release](https://github.com/skierrz/pplus-phy
 
 ## Documentation
 
-- [Technical Reference & Verification (`v1.2.0`)](docs/technical-reference.md) - hook addresses, REL IDs, binary SHA-256 checksums, and Dolphin test results.
+- [Technical Reference & Verification (`v1.2.1`)](docs/technical-reference.md) - hook addresses, REL IDs, binary SHA-256 checksums, and Dolphin test results.
 - [Experimental Full-Engine Tiers (`v1.0.0`)](docs/experimental-tiers.md) - earlier Tier 1-3 plugins (`PPlusAirborneFix.rel`, `PPlusCleanEngine.rel`, `PPlusMeleeGround.rel`), paired Base GCT diffs, and why the standalone plugins replaced them.
 
 ## Building From Source

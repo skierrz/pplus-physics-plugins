@@ -2,7 +2,7 @@
 
 These three earlier plugins compile from `pplus_physics/source/` via `-DPHYSICS_TIER=1|2|3` and pair with pure-deletion `Physics.asm` Base GCTs (`diffs/`). They move broader locomotion sets (`Jump`, `JumpAerial`, `Fly`, `EscapeAir`, `CliffWait`, and optionally `Fastfall`, `WallJump`, and grounded states) into `Process_Update`.
 
-They are kept in this repository for reference. For gameplay on Stock Project+ 3.2.1, use the `v1.2.0` standalone zero-GCT-edit plugins described in the [README](../README.md).
+They are kept in this repository for reference. For gameplay on Stock Project+ 3.2.1, use the `v1.2.1` standalone zero-GCT-edit plugins described in the [README](../README.md).
 
 ## Why the Standalone Plugins Replaced Tiers 1-3
 
