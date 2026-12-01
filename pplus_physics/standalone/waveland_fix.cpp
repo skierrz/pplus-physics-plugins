@@ -10,8 +10,13 @@
 // Scope:
 //   1. Removes forced normal Landing on the last airborne frame for wavelands:
 //      Only when airborne AND descending (vy <= 0.0), allows EscapeAir (0x21)
-//      ahead of movement/landing collision while preserving Frame-0 anim = 0.0
-//      and preserving prevDiamond + (dx, dy) (strict zero ECB changes).
+//      ahead of movement/landing collision while preserving Frame-0 anim = 0.0.
+//      On Frame 0 post-ground.update (0x8070FC98), keeps EscapeAir's natural
+//      Frame-0 ECB whenever it lowers the ECB bottom (restoring Melee-style
+//      Frame-1 falling horizontal and shallow wavelands), and preserves
+//      prevDiamond + (dx, dy) only when EscapeAir Frame 0 would lift the ECB
+//      bottom upward (preventing tucked-ECB regressions on fighters such as
+//      Mewtwo, Kirby, Peach, and Yoshi).
 //   2. Removes forced normal Landing on the exact landing frame for double-jumps:
 //      In Process_MapCorrection (0x8070FE50), right after ground.correct() and
 //      BEFORE situation.update() (so situation is still SIT_AIR and mid-air jump
@@ -32,7 +37,7 @@
 // Hooks (8 hooks, all unhooked in Stock P+ 3.2.1 sora_melee.rel, zero overlap with PPlusItemGrabFix):
 //   - 0x8070F7D4: StageObject::processUpdate (pre-execStatus, vy <= 0 EscapeAir check)
 //   - 0x8070F7F8: StageObject::processUpdate (post-execStatus, EscapeAir F0 anim = 0.0 hold)
-//   - 0x8070FC98: StageObject::processUpdate (post-ground.update, zero ECB change on EscapeAir F0)
+//   - 0x8070FC98: StageObject::processUpdate (post-ground.update, lower-only EscapeAir F0 ECB guard)
 //   - 0x8070FE50: StageObject::processMapCorrection (pre-situation.update, landing-frame DJ rescue)
 //   - 0x8070FE68: StageObject::processMapCorrection (post-situation.update, undo extra 0.9x decay)
 //   - 0x8077F194: soStatusModuleImpl::checkTransition (allowlist mode 1: 0x21; mode 2: 0x0C/0x0D)
@@ -242,8 +247,12 @@ u32 wlOnPostExecStatus(void* stageObj, void* acc) {
     return 1;
 }
 
-// 4. Post-ground.update (0x8070FC98): Preserve prevDiamond + (dx, dy) on Frame 0
-//    of pre-moved EscapeAir -> strict zero ECB changes.
+// 4. Post-ground.update (0x8070FC98): Lower-only Frame-0 ECB guard on pre-moved
+//    descending EscapeAir. Keeps EscapeAir's natural Frame-0 ECB when it lowers
+//    or keeps the ECB bottom (enabling Frame-1 falling horizontal/shallow
+//    wavelands), and preserves prevDiamond + (dx, dy) only when EscapeAir
+//    Frame 0 would lift the ECB bottom upward (preventing regressions on
+//    tucked-ECB fighters like Mewtwo, Kirby, Peach, and Yoshi).
 void wlOnPostGroundUpdate(void* stageObj, void* acc) {
     if (stageObjectGetKind(stageObj) != 0) return;
 
@@ -266,6 +275,11 @@ void wlOnPostGroundUpdate(void* stageObj, void* acc) {
     const float prevX = *reinterpret_cast<float*>(postureMod + 0x18);
     const float prevY = *reinterpret_cast<float*>(postureMod + 0x1C);
     Vec2f delta = { curX - prevX, curY - prevY };
+
+    // grCollShapeRhombus::m_bottom.y lives at +0x18.
+    const float curBottomY  = *reinterpret_cast<float*>(curDiamond  + 0x18);
+    const float prevBottomY = *reinterpret_cast<float*>(prevDiamond + 0x18);
+    if (curBottomY <= prevBottomY + delta.y) return;
 
     collShapeCopy(curDiamond, prevDiamond, curDiamond);
     collShapeMove(curDiamond, &delta, curDiamond);
@@ -564,7 +578,7 @@ stock_path:
 static Syringe::PluginMeta s_meta = {
     "PPlusWavelandFix",
     "skier",
-    { 1, 2, 0 },
+    { 1, 2, 1 },
     { 0, 6, 0 }
 };
 
