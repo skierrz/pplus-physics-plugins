@@ -12,11 +12,12 @@
 //      Only when airborne AND descending (vy <= 0.0), allows EscapeAir (0x21)
 //      ahead of movement/landing collision while preserving Frame-0 anim = 0.0.
 //      On Frame 0 post-ground.update (0x8070FC98), keeps EscapeAir's natural
-//      Frame-0 ECB whenever it lowers the ECB bottom (restoring Melee-style
-//      Frame-1 falling horizontal and shallow wavelands), and preserves
-//      prevDiamond + (dx, dy) only when EscapeAir Frame 0 would lift the ECB
-//      bottom upward (preventing tucked-ECB regressions on fighters such as
-//      Mewtwo, Kirby, Peach, and Yoshi).
+//      Frame-0 ECB only when the air-dodge is horizontal/downward (delta.y <= 0),
+//      Frame 0 strictly lowers the ECB bottom, and stRayCheck confirms the swept
+//      bottom path hits an upward-facing floor, slope, or pass-through platform
+//      (restoring Melee-style Frame-1 falling horizontal/shallow wavelands while
+//      preserving prevDiamond + (dx, dy) for tucked-ECB fighters and offstage
+//      ledge-corner clearances).
 //   2. Removes forced normal Landing on the exact landing frame for double-jumps:
 //      In Process_MapCorrection (0x8070FE50), right after ground.correct() and
 //      BEFORE situation.update() (so situation is still SIT_AIR and mid-air jump
@@ -62,6 +63,7 @@ static const u32 ADDR_ESCAPE_AIR_POST_INIT     = 0x80884F3C; // li r4, 0
 
 static const u32 FN_TASK_SCHEDULER_GET_INSTANCE = 0x8002E30C;
 static const u32 FN_REFRESH_ECB_DIAMOND         = 0x80132BA0; // Stock P+ 3.2.1 Physics.asm helper
+static const u32 FN_ST_RAY_CHECK                = 0x809326D8; // stRayCheck (floors + passable platforms)
 
 static const u32 ST_JUMP_AERIAL = 0x0C;
 static const u32 ST_FLY         = 0x0D;
@@ -76,6 +78,12 @@ static const u32 WORK_RA_BIT_19 = 0x22000013; // EscapeAir from damage/hitstun f
 struct Vec2f {
     float x;
     float y;
+};
+
+struct Vec3f {
+    float x;
+    float y;
+    float z;
 };
 
 inline u8* ptrAt(void* base, u32 offset) {
@@ -190,6 +198,13 @@ inline void collShapeMove(void* shape, const Vec2f* delta, void* vtObj) {
     reinterpret_cast<MoveFn>(vfunc(vtObj, 0x00, 0x3C))(shape, delta);
 }
 
+inline int stageRayCheck(Vec3f* pos, Vec3f* dir, Vec3f* outHitPos, Vec3f* outNormal) {
+    // Verified in mem1.bin @ 0x809326D8 (and Stock P+ 3.2.1 $80884FD8 @ 0x80579FF8):
+    // r7=1 (include passable platforms), r8=0 (all stage coll), r9=0 (front-face only), r10=1 (fighter mask)
+    typedef int (*RayCheckFn)(Vec3f*, Vec3f*, Vec3f*, Vec3f*, int, void*, int, u8);
+    return reinterpret_cast<RayCheckFn>(FN_ST_RAY_CHECK)(pos, dir, outHitPos, outNormal, 1, 0, 0, 1);
+}
+
 } // anonymous namespace
 
 extern "C" {
@@ -247,12 +262,14 @@ u32 wlOnPostExecStatus(void* stageObj, void* acc) {
     return 1;
 }
 
-// 4. Post-ground.update (0x8070FC98): Lower-only Frame-0 ECB guard on pre-moved
-//    descending EscapeAir. Keeps EscapeAir's natural Frame-0 ECB when it lowers
-//    or keeps the ECB bottom (enabling Frame-1 falling horizontal/shallow
-//    wavelands), and preserves prevDiamond + (dx, dy) only when EscapeAir
-//    Frame 0 would lift the ECB bottom upward (preventing regressions on
-//    tucked-ECB fighters like Mewtwo, Kirby, Peach, and Yoshi).
+// 4. Post-ground.update (0x8070FC98): Floor-verified lower-only Frame-0 ECB
+//    guard on pre-moved descending EscapeAir. Keeps EscapeAir's natural Frame-0
+//    ECB only when the air-dodge is horizontal/downward (delta.y <= 0), Frame 0
+//    strictly lowers the ECB bottom, and the swept bottom path intersects an
+//    upward-facing floor, slope, or pass-through platform (never a vertical wall
+//    or ceiling). Preserves prevDiamond + (dx, dy) everywhere else so tucked-ECB
+//    fighters (Mewtwo, Kirby, Peach, Yoshi) and offstage corner recoveries
+//    (Ganondorf, King Dedede) keep exact Frame-0 clearance with zero wall bonks.
 void wlOnPostGroundUpdate(void* stageObj, void* acc) {
     if (stageObjectGetKind(stageObj) != 0) return;
 
@@ -276,10 +293,24 @@ void wlOnPostGroundUpdate(void* stageObj, void* acc) {
     const float prevY = *reinterpret_cast<float*>(postureMod + 0x1C);
     Vec2f delta = { curX - prevX, curY - prevY };
 
-    // grCollShapeRhombus::m_bottom.y lives at +0x18.
+    // grCollShapeRhombus::m_bottom lives at +0x14 (x) and +0x18 (y).
+    const float curBottomX  = *reinterpret_cast<float*>(curDiamond  + 0x14);
     const float curBottomY  = *reinterpret_cast<float*>(curDiamond  + 0x18);
+    const float prevBottomX = *reinterpret_cast<float*>(prevDiamond + 0x14);
     const float prevBottomY = *reinterpret_cast<float*>(prevDiamond + 0x18);
-    if (curBottomY <= prevBottomY + delta.y) return;
+    if (delta.y <= 0.0f && curBottomY < prevBottomY + delta.y) {
+        Vec3f rayPos = { prevBottomX, prevBottomY, 0.0f };
+        Vec3f rayDir = { curBottomX - prevBottomX, curBottomY - prevBottomY, 0.0f };
+        Vec3f hitPos = { 0.0f, 0.0f, 0.0f };
+        Vec3f hitNrm = { 0.0f, 0.0f, 0.0f };
+        if (stageRayCheck(&rayPos, &rayDir, &hitPos, &hitNrm) != 0) {
+            const float nx = hitNrm.x;
+            const float ny = hitNrm.y;
+            if (ny > 0.0f && (ny * ny) > 0.35f * (nx * nx + ny * ny)) {
+                return;
+            }
+        }
+    }
 
     collShapeCopy(curDiamond, prevDiamond, curDiamond);
     collShapeMove(curDiamond, &delta, curDiamond);
